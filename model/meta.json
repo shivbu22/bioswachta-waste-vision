@@ -1,0 +1,10 @@
+{
+  "model_kind": "sklearn-random-forest",
+  "classes": [
+    "dry",
+    "hazardous",
+    "recyclable",
+    "wet"
+  ],
+  "held_out_accuracy": 1.0
+}

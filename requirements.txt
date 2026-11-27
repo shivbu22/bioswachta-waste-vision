@@ -1,0 +1,6 @@
+numpy
+Pillow
+scikit-learn
+fastapi
+uvicorn
+python-multipart

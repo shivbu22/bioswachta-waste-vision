@@ -1,0 +1,9 @@
+venv/
+__pycache__/
+.pytest_cache/
+# Generated dataset is reproducible via scripts/generate_dataset.py —
+# only the small sample set in data/samples/ is kept in git.
+data/dataset/
+data/pickups.json
+# NOTE: model/ is intentionally committed — the trained baseline bundle is
+# small (~200 KB) and the service should run without a training step.
