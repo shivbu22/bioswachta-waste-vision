@@ -349,8 +349,7 @@
     if (busy) return;
     busy = true;
     hideNotice($("classifyNotice"));
-    preview.src = URL.createObjectURL(file);
-    circle.classList.add("has-img");
+    var pendingUrl = URL.createObjectURL(file);
 
     var fd = new FormData();
     fd.append("image", file);
@@ -360,13 +359,26 @@
       if (res.status !== 200){
         var fe = friendlyError(res.status, res.body);
         showNotice($("classifyNotice"), fe[0], fe[1]);
+        clearResult();
+        URL.revokeObjectURL(pendingUrl);
         return;
       }
+      preview.src = pendingUrl;
+      circle.classList.add("has-img");
       renderResult(res.body);
     }).catch(function(){
       showNotice($("classifyNotice"), "Could not reach the service.",
         "Check that the Waste Vision server is running, then try again.");
+      clearResult();
+      URL.revokeObjectURL(pendingUrl);
     }).then(function(){ busy = false; });
+  }
+
+  function clearResult(){
+    $("resultPanel").classList.remove("show");
+    $("resultPlaceholder").style.display = "";
+    preview.removeAttribute("src");
+    circle.classList.remove("has-img");
   }
 
   function renderResult(d){
@@ -377,7 +389,7 @@
     var g = d.guidance || {};
     $("resCategory").textContent = g.category_label || CATEGORY_LABELS[d.category] || d.category;
     $("resAction").textContent = g.action ? (g.action + (g.stream ? "  ·  " + g.model_3r : "")) : "";
-    var pct = Math.round((d.confidence || 0) * 1000) / 10;
+    var pct = ((d.confidence || 0) * 100).toFixed(1);
     $("resConfPct").textContent = pct + "%";
     $("resConfBar").style.width = ((d.confidence || 0) * 100) + "%";
     $("resInstruction").textContent = g.instruction || "";
@@ -398,7 +410,7 @@
       fill.style.width = (probs[cat] * 100) + "%";
       bar.appendChild(fill);
       var val = document.createElement("span");
-      val.className = "val"; val.textContent = Math.round(probs[cat] * 100) + "%";
+      val.className = "val"; val.textContent = (probs[cat] * 100).toFixed(1) + "%";
       row.appendChild(name); row.appendChild(bar); row.appendChild(val);
       rows.appendChild(row);
     });
@@ -436,7 +448,7 @@
       box.classList.add("show");
       return;
     }
-    $("scorePct").textContent = s.segregation_score_pct;
+    $("scorePct").textContent = Number(s.segregation_score_pct).toFixed(1);
     $("scoreMeta").textContent =
       s.correct + " of " + s.total_pickups + " pickups confirmed correctly sorted · " +
       s.incorrect + " corrected by the collector";

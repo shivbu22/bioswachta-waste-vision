@@ -39,7 +39,7 @@ CATEGORIES: dict[str, dict] = {
         "label": "Hazardous",
         "stream": "special-handling",
         "model_3r": "Special handling",
-        "action": "Special handling",
+        "action": "Isolate it and hand to authorised disposal",
         "instruction": (
             "Batteries, chemicals, e-waste and medical waste must never be "
             "mixed. Seal it and hand it to the collector separately."
