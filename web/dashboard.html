@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waste Vision — BioSwachta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,560&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#FAFAF7;
+    --ink:#171713;
+    --muted:#767266;
+    --line:#E4E2D8;
+    --accent:#15803D;
+    --accent-soft:#EDF4EE;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:"Instrument Sans",system-ui,sans-serif;
+    font-size:16px;
+    line-height:1.55;
+    padding:56px 24px 96px;
+  }
+  .wrap{max-width:860px;margin:0 auto}
+  .label{
+    font-size:11px;font-weight:600;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--muted);
+  }
+  header{margin-bottom:14px}
+  header .row{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap}
+  h1{
+    font-family:"Fraunces",Georgia,serif;font-weight:560;
+    font-size:44px;line-height:1.08;letter-spacing:-.01em;margin-top:10px;
+  }
+  .sub{color:var(--muted);max-width:56ch;margin-top:12px}
+  .status{font-size:12.5px;color:var(--muted);white-space:nowrap}
+  .status .dot{display:inline-block;width:8px;height:8px;border-radius:50%;
+    background:var(--accent);margin-right:7px;vertical-align:1px}
+  .status.off .dot{background:#B9B4A4}
+  section{border-top:1px solid var(--line);padding:44px 0 8px;margin-top:44px}
+  section h2{font-family:"Fraunces",Georgia,serif;font-weight:560;font-size:27px;margin:8px 0 6px}
+  section .intro{color:var(--muted);max-width:60ch;margin-bottom:30px}
+
+  /* --- classify --- */
+  .classify-grid{display:flex;gap:44px;flex-wrap:wrap;align-items:flex-start}
+  .upload-col{flex:0 0 auto;text-align:center}
+  .circle{
+    width:196px;height:196px;border-radius:50%;
+    border:1px solid var(--ink);
+    background:var(--bg);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+    cursor:pointer;overflow:hidden;position:relative;
+    font-family:inherit;color:var(--ink);
+    transition:border-color .15s ease, background .15s ease;
+  }
+  .circle:hover{border-color:var(--accent)}
+  .circle.drag{border-color:var(--accent);background:var(--accent-soft)}
+  .circle svg{width:30px;height:30px;stroke:var(--accent);fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+  .circle .cta{font-size:14px;font-weight:600}
+  .circle .hint{font-size:12px;color:var(--muted);padding:0 26px;line-height:1.4}
+  .circle img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+  .circle.has-img img{display:block}
+  .circle.has-img .cta,.circle.has-img .hint,.circle.has-img svg{display:none}
+  .upload-note{font-size:12.5px;color:var(--muted);margin-top:14px;max-width:196px}
+  input[type=file]{display:none}
+
+  .result-col{flex:1 1 320px;min-width:280px}
+  .placeholder{color:var(--muted);border:1px solid var(--line);border-radius:14px;padding:22px 24px}
+  .result{display:none}
+  .result.show{display:block}
+  .result .cat{
+    font-family:"Fraunces",Georgia,serif;font-weight:560;
+    font-size:38px;line-height:1.1;
+  }
+  .result .action{font-weight:600;color:var(--accent);margin-top:4px}
+  .conf-row{display:flex;justify-content:space-between;align-items:baseline;margin-top:22px}
+  .conf-pct{font-family:"Fraunces",Georgia,serif;font-size:20px}
+  .bar{height:3px;background:var(--line);border-radius:99px;margin-top:8px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--accent);border-radius:99px;width:0;transition:width .4s ease}
+  .instruction{margin-top:20px;max-width:52ch}
+  .lowconf{
+    display:none;margin-top:20px;border:1px solid var(--accent);border-radius:14px;
+    background:var(--accent-soft);padding:16px 20px;
+  }
+  .lowconf.show{display:block}
+  .lowconf strong{color:var(--accent)}
+  .probs{margin-top:26px}
+  .probs .label{margin-bottom:10px;display:block}
+  .prob-row{display:flex;align-items:center;gap:12px;font-size:13.5px;padding:3px 0}
+  .prob-row .name{flex:0 0 108px;color:var(--muted)}
+  .prob-row .bar{flex:1;margin:0}
+  .prob-row .bar i{background:var(--ink)}
+  .prob-row.top .name{color:var(--ink);font-weight:600}
+  .prob-row.top .bar i{background:var(--accent)}
+  .prob-row .val{flex:0 0 44px;text-align:right;font-variant-numeric:tabular-nums}
+  .modelkind{font-size:12px;color:var(--muted);margin-top:18px}
+
+  .samples{margin-top:34px}
+  .samples .label{display:block;margin-bottom:12px}
+  .pills{display:flex;flex-wrap:wrap;gap:8px}
+  .pill{
+    font-family:inherit;font-size:13.5px;font-weight:500;
+    border:1px solid var(--line);background:transparent;color:var(--ink);
+    border-radius:999px;padding:8px 16px;cursor:pointer;
+    transition:border-color .15s ease,color .15s ease;
+  }
+  .pill:hover{border-color:var(--accent);color:var(--accent)}
+  .pill.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;padding:10px 22px;font-size:14.5px}
+  .pill.primary:hover{background:#126B33;color:#fff}
+
+  .notice{
+    display:none;margin-top:22px;border:1px solid var(--line);border-radius:14px;
+    padding:14px 20px;color:var(--muted);font-size:14.5px;background:#fff;
+  }
+  .notice.show{display:block}
+  .notice strong{color:var(--ink)}
+
+  /* --- score --- */
+  .score-form{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .score-form input{
+    font-family:inherit;font-size:15px;color:var(--ink);
+    background:#fff;border:1px solid var(--line);border-radius:999px;
+    padding:10px 20px;min-width:240px;outline:none;
+  }
+  .score-form input:focus{border-color:var(--accent)}
+  .score-out{margin-top:30px;display:none}
+  .score-out.show{display:block}
+  .score-figure{
+    font-family:"Fraunces",Georgia,serif;font-weight:560;font-size:72px;line-height:1;
+  }
+  .score-figure small{font-size:30px;color:var(--muted)}
+  .score-meta{color:var(--muted);margin-top:8px}
+  .cat-rows{margin-top:26px;border-top:1px solid var(--line)}
+  .cat-row{
+    display:flex;align-items:center;gap:14px;
+    padding:12px 0;border-bottom:1px solid var(--line);font-size:14.5px;
+  }
+  .cat-row .name{flex:0 0 130px;font-weight:500}
+  .cat-row .bar{flex:1;margin:0}
+  .cat-row .nums{flex:0 0 auto;color:var(--muted);font-variant-numeric:tabular-nums}
+  .empty-score{
+    display:none;margin-top:30px;color:var(--muted);
+    border:1px solid var(--line);border-radius:14px;padding:22px 24px;background:#fff;
+  }
+  .empty-score.show{display:block}
+  footer{margin-top:64px;border-top:1px solid var(--line);padding-top:20px;
+    font-size:12.5px;color:var(--muted);max-width:64ch}
+  @media (max-width:560px){
+    h1{font-size:34px}
+    .score-figure{font-size:54px}
+    body{padding:40px 18px 72px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="row">
+      <span class="label">BioSwachta · Waste Vision</span>
+      <span class="status" id="healthStatus"><span class="dot"></span><span id="healthText">Checking service…</span></span>
+    </div>
+    <h1>What bin does it go in?</h1>
+    <p class="sub">Photograph waste at pickup. The service suggests a category
+      with handling guidance, and every society builds a segregation score
+      from collector-verified pickups.</p>
+  </header>
+
+  <section aria-labelledby="classifyH">
+    <span class="label">Step one</span>
+    <h2 id="classifyH">Classify a photo</h2>
+    <p class="intro">Use a photo of a single waste item, taken in decent light.
+      If the model is unsure, it will say so — the collector's eye makes the
+      final call.</p>
+
+    <div class="classify-grid">
+      <div class="upload-col">
+        <button class="circle" id="dropCircle" type="button" aria-label="Upload a waste photo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span class="cta">Add a photo</span>
+          <span class="hint">Click, or drop an image here</span>
+          <img id="previewImg" alt="Uploaded waste photo preview">
+        </button>
+        <p class="upload-note">JPG or PNG, up to 5 MB. The photo is classified
+          on this device&rsquo;s service and not stored.</p>
+        <input type="file" id="fileInput" accept="image/*">
+      </div>
+
+      <div class="result-col">
+        <div class="placeholder" id="resultPlaceholder">
+          No photo yet. Add one, or try a sample below, and the suggested
+          category will appear here.
+        </div>
+
+        <div class="result" id="resultPanel">
+          <div class="cat" id="resCategory">—</div>
+          <div class="action" id="resAction"></div>
+          <div class="conf-row">
+            <span class="label">Confidence</span>
+            <span class="conf-pct" id="resConfPct">—</span>
+          </div>
+          <div class="bar"><i id="resConfBar"></i></div>
+          <p class="instruction" id="resInstruction"></p>
+
+          <div class="lowconf" id="lowConfBox">
+            <strong>Low confidence.</strong>
+            Ask the collector to confirm this category by eye before it is
+            recorded — the model is not sure about this one.
+          </div>
+
+          <div class="probs">
+            <span class="label">All categories</span>
+            <div id="probRows"></div>
+          </div>
+          <p class="modelkind" id="resModel"></p>
+        </div>
+
+        <div class="notice" id="classifyNotice"></div>
+      </div>
+    </div>
+
+    <div class="samples">
+      <span class="label">No photo handy? Try a bundled sample</span>
+      <div class="pills" id="samplePills"></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="scoreH">
+    <span class="label">Step two</span>
+    <h2 id="scoreH">Society segregation score</h2>
+    <p class="intro">The share of a society&rsquo;s pickups the collector
+      confirmed were sorted into the right category.</p>
+
+    <form class="score-form" id="scoreForm">
+      <input type="text" id="societyInput" placeholder="Society ID, e.g. greenview-heights"
+             autocomplete="off" spellcheck="false" required>
+      <button class="pill primary" type="submit">Look up score</button>
+    </form>
+
+    <div class="empty-score" id="emptyScore"></div>
+
+    <div class="score-out" id="scoreOut">
+      <div class="score-figure"><span id="scorePct">—</span><small>%</small></div>
+      <p class="score-meta" id="scoreMeta"></p>
+      <div class="cat-rows" id="scoreCats"></div>
+    </div>
+
+    <div class="notice" id="scoreNotice"></div>
+  </section>
+
+  <footer>
+    Baseline classifier trained on synthetic demo data — scores here show
+    how the service behaves, not real-world recognition accuracy. The
+    production model is a CNN trained on real pickup photos, using the
+    collector-confirmed labels this service collects.
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+
+  var CATEGORY_LABELS = {
+    wet: "Wet waste",
+    dry: "Dry waste",
+    recyclable: "Recyclable",
+    hazardous: "Hazardous"
+  };
+  var SAMPLES = [
+    ["wet_0.png","Sample · Wet 1"], ["wet_1.png","Sample · Wet 2"],
+    ["dry_0.png","Sample · Dry 1"], ["dry_1.png","Sample · Dry 2"],
+    ["recyclable_0.png","Sample · Recyclable 1"], ["recyclable_1.png","Sample · Recyclable 2"],
+    ["hazardous_0.png","Sample · Hazardous 1"], ["hazardous_1.png","Sample · Hazardous 2"]
+  ];
+
+  function showNotice(el, title, message){
+    el.innerHTML = "";
+    var strong = document.createElement("strong");
+    strong.textContent = title + " ";
+    el.appendChild(strong);
+    el.appendChild(document.createTextNode(message));
+    el.classList.add("show");
+  }
+  function hideNotice(el){ el.classList.remove("show"); el.innerHTML = ""; }
+
+  function friendlyError(status, body){
+    var msg = (body && body.error && body.error.message) ? body.error.message : null;
+    if (status === 400) return ["No image received.", msg || "The upload arrived empty. Try the photo again."];
+    if (status === 413) return ["That photo is too large.", msg || "The limit is 5 MB. A smaller or compressed photo will work."];
+    if (status === 422) return ["That file could not be read as an image.", msg || "Try a JPG or PNG photograph."];
+    if (status === 503) return ["The classifier is not ready.", msg || "The model has not been trained on this service yet."];
+    return ["Something went wrong.", msg || ("The service returned an error (" + status + ").")];
+  }
+
+  /* ---------- health ---------- */
+  fetch("/api/health").then(function(r){ return r.json(); }).then(function(h){
+    $("healthText").textContent = h.model_trained ? "Service up · model trained" : "Service up · model not trained yet";
+  }).catch(function(){
+    $("healthStatus").classList.add("off");
+    $("healthText").textContent = "Service unreachable";
+  });
+
+  /* ---------- classify ---------- */
+  var circle = $("dropCircle"), fileInput = $("fileInput"), preview = $("previewImg");
+  var busy = false;
+
+  circle.addEventListener("click", function(){ fileInput.click(); });
+  ["dragenter","dragover"].forEach(function(ev){
+    circle.addEventListener(ev, function(e){ e.preventDefault(); circle.classList.add("drag"); });
+  });
+  ["dragleave","drop"].forEach(function(ev){
+    circle.addEventListener(ev, function(e){ e.preventDefault(); circle.classList.remove("drag"); });
+  });
+  circle.addEventListener("drop", function(e){
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) classifyBlob(f);
+  });
+  fileInput.addEventListener("change", function(){
+    if (fileInput.files && fileInput.files[0]) classifyBlob(fileInput.files[0]);
+    fileInput.value = "";
+  });
+
+  var pillBox = $("samplePills");
+  SAMPLES.forEach(function(s){
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "pill"; b.textContent = s[1];
+    b.addEventListener("click", function(){
+      fetch("/samples/" + s[0]).then(function(r){
+        if (!r.ok) throw new Error("sample fetch " + r.status);
+        return r.blob();
+      }).then(function(blob){
+        classifyBlob(new File([blob], s[0], {type: blob.type || "image/png"}));
+      }).catch(function(){
+        showNotice($("classifyNotice"), "Sample unavailable.",
+          "This sample image could not be loaded from the service.");
+      });
+    });
+    pillBox.appendChild(b);
+  });
+
+  function classifyBlob(file){
+    if (busy) return;
+    busy = true;
+    hideNotice($("classifyNotice"));
+    preview.src = URL.createObjectURL(file);
+    circle.classList.add("has-img");
+
+    var fd = new FormData();
+    fd.append("image", file);
+    fetch("/api/classify", {method:"POST", body: fd}).then(function(r){
+      return r.json().then(function(body){ return {status: r.status, body: body}; });
+    }).then(function(res){
+      if (res.status !== 200){
+        var fe = friendlyError(res.status, res.body);
+        showNotice($("classifyNotice"), fe[0], fe[1]);
+        return;
+      }
+      renderResult(res.body);
+    }).catch(function(){
+      showNotice($("classifyNotice"), "Could not reach the service.",
+        "Check that the Waste Vision server is running, then try again.");
+    }).then(function(){ busy = false; });
+  }
+
+  function renderResult(d){
+    $("resultPlaceholder").style.display = "none";
+    var panel = $("resultPanel");
+    panel.classList.add("show");
+
+    var g = d.guidance || {};
+    $("resCategory").textContent = g.category_label || CATEGORY_LABELS[d.category] || d.category;
+    $("resAction").textContent = g.action ? (g.action + (g.stream ? "  ·  " + g.model_3r : "")) : "";
+    var pct = Math.round((d.confidence || 0) * 1000) / 10;
+    $("resConfPct").textContent = pct + "%";
+    $("resConfBar").style.width = ((d.confidence || 0) * 100) + "%";
+    $("resInstruction").textContent = g.instruction || "";
+    $("lowConfBox").classList.toggle("show", !!d.low_confidence);
+    $("resModel").textContent = d.model_kind ? ("Model: " + d.model_kind + " · baseline trained on synthetic demo data") : "";
+
+    var rows = $("probRows");
+    rows.innerHTML = "";
+    var probs = d.probabilities || {};
+    Object.keys(probs).sort(function(a,b){ return probs[b] - probs[a]; }).forEach(function(cat){
+      var row = document.createElement("div");
+      row.className = "prob-row" + (cat === d.category ? " top" : "");
+      var name = document.createElement("span");
+      name.className = "name"; name.textContent = CATEGORY_LABELS[cat] || cat;
+      var bar = document.createElement("div");
+      bar.className = "bar";
+      var fill = document.createElement("i");
+      fill.style.width = (probs[cat] * 100) + "%";
+      bar.appendChild(fill);
+      var val = document.createElement("span");
+      val.className = "val"; val.textContent = Math.round(probs[cat] * 100) + "%";
+      row.appendChild(name); row.appendChild(bar); row.appendChild(val);
+      rows.appendChild(row);
+    });
+  }
+
+  /* ---------- society score ---------- */
+  $("scoreForm").addEventListener("submit", function(e){
+    e.preventDefault();
+    var id = $("societyInput").value.trim();
+    if (!id) return;
+    hideNotice($("scoreNotice"));
+    $("emptyScore").classList.remove("show");
+    $("scoreOut").classList.remove("show");
+
+    fetch("/api/score/" + encodeURIComponent(id)).then(function(r){
+      return r.json().then(function(body){ return {status: r.status, body: body}; });
+    }).then(function(res){
+      if (res.status !== 200){
+        var fe = friendlyError(res.status, res.body);
+        showNotice($("scoreNotice"), fe[0], fe[1]);
+        return;
+      }
+      renderScore(res.body);
+    }).catch(function(){
+      showNotice($("scoreNotice"), "Could not reach the service.",
+        "Check that the Waste Vision server is running, then try again.");
+    });
+  });
+
+  function renderScore(s){
+    if (!s.total_pickups || s.segregation_score_pct === null || s.segregation_score_pct === undefined){
+      var box = $("emptyScore");
+      box.textContent = "No pickups yet for \u201C" + s.society_id + "\u201D. " +
+        "Once collectors record verified pickups for this society, its segregation score will appear here.";
+      box.classList.add("show");
+      return;
+    }
+    $("scorePct").textContent = s.segregation_score_pct;
+    $("scoreMeta").textContent =
+      s.correct + " of " + s.total_pickups + " pickups confirmed correctly sorted · " +
+      s.incorrect + " corrected by the collector";
+    var rows = $("scoreCats");
+    rows.innerHTML = "";
+    var cats = s.by_category || {};
+    Object.keys(CATEGORY_LABELS).forEach(function(cat){
+      if (!cats[cat]) return;
+      var c = cats[cat];
+      var row = document.createElement("div");
+      row.className = "cat-row";
+      var name = document.createElement("span");
+      name.className = "name"; name.textContent = CATEGORY_LABELS[cat];
+      var bar = document.createElement("div");
+      bar.className = "bar";
+      var fill = document.createElement("i");
+      fill.style.width = (c.total ? (c.correct / c.total) * 100 : 0) + "%";
+      bar.appendChild(fill);
+      var nums = document.createElement("span");
+      nums.className = "nums"; nums.textContent = c.correct + " / " + c.total + " correct";
+      row.appendChild(name); row.appendChild(bar); row.appendChild(nums);
+      rows.appendChild(row);
+    });
+    $("scoreOut").classList.add("show");
+  }
+})();
+</script>
+</body>
+</html>

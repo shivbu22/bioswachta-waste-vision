@@ -67,6 +67,28 @@ python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
 
 Env overrides: `MODEL_DIR`, `LEDGER_PATH`, `MAX_IMAGE_BYTES`.
 
+## Dashboard
+
+A single-page dashboard is served at `GET /` once the service is running
+(`web/dashboard.html`, no build step):
+
+- **Classify a photo** — click or drop an image onto the circular upload
+  target; the suggested category, confidence and handling guidance come
+  straight from `/api/classify`. Low-confidence results show a
+  "confirm with the collector" prompt. Eight bundled sample images are
+  offered as one-tap pills (served read-only from `data/samples/` under
+  `/samples`), and API errors (empty / over 5 MB / unreadable image) are
+  shown as calm inline messages.
+- **Society segregation score** — enter a society ID to see its score from
+  `/api/score/{society_id}`, with per-category pickup counts. A society
+  with no pickups shows "No pickups yet", never a 0% score.
+
+![Waste Vision dashboard](docs/dashboard.png)
+
+The screenshot above was taken against the live service: a bundled wet
+sample classified at 98.5% confidence, and the score for a demo society
+whose pickups were recorded through `/api/pickups` for the capture.
+
 ## Tests
 
 ```bash
@@ -81,6 +103,8 @@ ledger and the API error paths. See [TESTING.md](TESTING.md).
 
 - `wastevision/` — categories/guidance, features, dataset generator,
   classifier (train/predict), score ledger, FastAPI app.
+- `web/dashboard.html` — the dashboard page served at `GET /`;
+  `docs/dashboard.png` — a screenshot of it running.
 - `scripts/` — dataset generation + training entry points.
 - `model/` — trained baseline bundle (small, committed on purpose).
 - `data/samples/` — a few synthetic sample images. The full generated

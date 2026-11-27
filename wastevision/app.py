@@ -5,6 +5,8 @@
   POST /api/pickups    record a collector-verified pickup
   GET  /api/score/{society_id}   society segregation score
   GET  /api/health
+  GET  /               dashboard (web/dashboard.html); sample images
+                       are served read-only under /samples
 
 Errors are structured JSON: empty upload 400, oversize 413, corrupt
 image 422, invalid pickup payload 422.
@@ -14,7 +16,8 @@ from __future__ import annotations
 import os
 
 from fastapi import FastAPI, File, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .classifier import Predictor
@@ -93,3 +96,20 @@ def health():
 @app.exception_handler(ValueError)
 async def _value_error(_: Request, exc: ValueError):
     return _err(422, "invalid_request", str(exc))
+
+
+# --- Dashboard (static) ---------------------------------------------------
+# One self-contained page at web/dashboard.html, served at GET /. The
+# bundled demo sample images are mounted read-only at /samples so the
+# dashboard can offer one-tap "try a sample" classification.
+WEB_DIR = os.path.join(BASE, "web")
+SAMPLES_DIR = os.path.join(BASE, "data", "samples")
+
+
+@app.get("/")
+def dashboard():
+    return FileResponse(os.path.join(WEB_DIR, "dashboard.html"))
+
+
+if os.path.isdir(SAMPLES_DIR):
+    app.mount("/samples", StaticFiles(directory=SAMPLES_DIR), name="samples")
