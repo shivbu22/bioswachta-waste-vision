@@ -28,6 +28,25 @@ MODEL_KIND = "cnn-pytorch"
 
 _MEAN = (0.5, 0.5, 0.5)
 _STD = (0.5, 0.5, 0.5)
+IMAGENET_MEAN = (0.485, 0.456, 0.406)
+IMAGENET_STD = (0.229, 0.224, 0.225)
+
+
+def build_backbone_model(arch: str, num_classes: int = len(CATEGORY_NAMES),
+                         pretrained: bool = False):
+    """Pretrained-backbone CNN (transfer learning). arch: 'mobilenet_v3'.
+
+    Training passes pretrained=True (ImageNet weights); serving builds
+    with pretrained=False and loads the checkpoint state_dict."""
+    if arch != "mobilenet_v3":
+        raise ValueError(f"unknown arch: {arch}")
+    import torch.nn as nn
+    from torchvision import models
+    weights = models.MobileNet_V3_Small_Weights.DEFAULT if pretrained else None
+    net = models.mobilenet_v3_small(weights=weights)
+    in_features = net.classifier[3].in_features
+    net.classifier[3] = nn.Linear(in_features, num_classes)
+    return net
 
 
 def _torch():
@@ -67,15 +86,16 @@ def build_model(num_classes: int = len(CATEGORY_NAMES)):
     return WasteCNN()
 
 
-def preprocess(img: Image.Image, input_size: int = INPUT_SIZE):
-    """PIL image -> normalised float tensor (3, S, S), values in [-1, 1]."""
+def preprocess(img: Image.Image, input_size: int = INPUT_SIZE,
+               mean=_MEAN, std=_STD):
+    """PIL image -> normalised float tensor (3, S, S)."""
     torch, _ = _torch()
     im = img.convert("RGB").resize((input_size, input_size), Image.BILINEAR)
     arr = np.asarray(im).astype(np.float32) / 255.0
     t = torch.from_numpy(arr).permute(2, 0, 1)
-    mean = torch.tensor(_MEAN).view(3, 1, 1)
-    std = torch.tensor(_STD).view(3, 1, 1)
-    return (t - mean) / std
+    mean_t = torch.tensor(mean).view(3, 1, 1)
+    std_t = torch.tensor(std).view(3, 1, 1)
+    return (t - mean_t) / std_t
 
 
 def _augment(img: Image.Image, rng: random.Random) -> Image.Image:
@@ -97,8 +117,10 @@ def _augment(img: Image.Image, rng: random.Random) -> Image.Image:
 class _AugDataset:
     """Minimal torch Dataset over PIL images with on-the-fly augmentation."""
 
-    def __init__(self, images, labels, augment: bool, seed: int):
+    def __init__(self, images, labels, augment: bool, seed: int,
+                 input_size: int = INPUT_SIZE, mean=_MEAN, std=_STD):
         self.images, self.labels, self.augment = images, labels, augment
+        self.input_size, self.mean, self.std = input_size, mean, std
         self.rng = random.Random(seed)
 
     def __len__(self):
@@ -108,12 +130,14 @@ class _AugDataset:
         img = self.images[i]
         if self.augment:
             img = _augment(img.copy(), self.rng)
-        return preprocess(img), int(self.labels[i])
+        return preprocess(img, self.input_size, self.mean, self.std), \
+            int(self.labels[i])
 
 
 def train_cnn(train_images, train_labels, test_images, test_labels,
               epochs: int = 10, batch_size: int = 64, lr: float = 1e-3,
-              seed: int = 42, log=None) -> dict:
+              seed: int = 42, log=None, model_factory=None,
+              input_size: int = INPUT_SIZE, mean=_MEAN, std=_STD) -> dict:
     """Train WasteCNN and evaluate on the held-out split.
 
     images: lists of PIL Images; labels: integer indices into
@@ -129,12 +153,16 @@ def train_cnn(train_images, train_labels, test_images, test_labels,
     torch.set_num_threads(max(1, min(4, torch.get_num_threads())))
     device = torch.device("cpu")
 
-    train_ds = _AugDataset(train_images, train_labels, augment=True, seed=seed)
-    test_ds = _AugDataset(test_images, test_labels, augment=False, seed=seed)
+    train_ds = _AugDataset(train_images, train_labels, augment=True,
+                           seed=seed, input_size=input_size,
+                           mean=mean, std=std)
+    test_ds = _AugDataset(test_images, test_labels, augment=False,
+                          seed=seed, input_size=input_size,
+                          mean=mean, std=std)
     train_dl = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
     test_dl = DataLoader(test_ds, batch_size=batch_size)
 
-    model = build_model().to(device)
+    model = (model_factory() if model_factory else build_model()).to(device)
     opt = torch.optim.Adam(model.parameters(), lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
     loss_fn = torch.nn.CrossEntropyLoss()
@@ -172,10 +200,15 @@ def train_cnn(train_images, train_labels, test_images, test_labels,
             "n_train": len(train_images), "n_test": len(test_images)}
 
 
-def save_checkpoint(model, path: str, meta_extra: dict | None = None):
+def save_checkpoint(model, path: str, meta_extra: dict | None = None,
+                    arch: str | None = None, input_size: int = INPUT_SIZE,
+                    mean=_MEAN, std=_STD):
     import torch
     payload = {"state_dict": model.state_dict(), "classes": CATEGORY_NAMES,
-               "input_size": INPUT_SIZE, "model_kind": MODEL_KIND}
+               "input_size": input_size, "model_kind": MODEL_KIND,
+               "mean": list(mean), "std": list(std)}
+    if arch:
+        payload["arch"] = arch
     if meta_extra:
         payload["meta"] = meta_extra
     torch.save(payload, path)
@@ -203,14 +236,22 @@ class CNNBackend:
         payload = torch.load(path, map_location="cpu", weights_only=False)
         self.classes = list(payload.get("classes", CATEGORY_NAMES))
         self.input_size = int(payload.get("input_size", INPUT_SIZE))
-        self.model = build_model(len(self.classes))
+        self.mean = tuple(payload.get("mean", _MEAN))
+        self.std = tuple(payload.get("std", _STD))
+        arch = payload.get("arch")
+        if arch:
+            self.model = build_backbone_model(arch, len(self.classes),
+                                              pretrained=False)
+        else:
+            self.model = build_model(len(self.classes))
         self.model.load_state_dict(payload["state_dict"])
         self.model.eval()
         self.kind = MODEL_KIND
 
     def predict_proba(self, img: Image.Image) -> np.ndarray:
         import torch
-        x = preprocess(img, self.input_size).unsqueeze(0)
+        x = preprocess(img, self.input_size, self.mean,
+                       self.std).unsqueeze(0)
         with torch.no_grad():
             logits = self.model(x)
             proba = torch.softmax(logits, dim=1)[0].numpy()

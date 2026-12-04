@@ -10,13 +10,17 @@ Nothing here modifies the main BioSwachta apps.
 
 ## Honest scope — read this first
 
-**The classifier is a real CNN trained on synthetic demo data.** It is
-not a production waste-recognition model and its accuracy numbers do
-not describe real-world performance.
+**The classifier is a real CNN trained on real photos** (v2) — 95.6%
+held-out accuracy on 986 real photos it never trained on. It is still
+not a production waste-recognition model: the training photos are
+mostly staged, single-object shots, so accuracy on messy bin-side
+photos of mixed waste will be lower.
 
-- Model: a compact PyTorch CNN (`wastevision/cnn.py`) — 3 conv blocks
-  (32/64/128 channels) + a small FC head, ~100k parameters, 64×64 input.
-  Its softmax output is the `probabilities` source when serving.
+- Model: MobileNetV3-Small (ImageNet pretrained) fine-tuned as a CNN
+  via transfer learning (`wastevision/cnn.py`, arch `mobilenet_v3`,
+  128×128 input). Its softmax output is the `probabilities` source
+  when serving. (The earlier from-scratch CNN in the same module is
+  kept for tests and as a lightweight alternative.)
 - Identification line: an optional tiny-LLM layer
   (`wastevision/identifier.py`) verbalises the CNN's verdict into one
   short line (`llm_identification`). It never changes the category, and
@@ -26,14 +30,20 @@ not describe real-world performance.
   on hand-crafted colour/texture features (numpy nearest-centroid if
   sklearn is unavailable) — is kept as `model/model.pkl` and used
   automatically only if the CNN weights or torch are unavailable.
-- Training data: procedurally generated images (`wastevision/dataset.py`),
-  each category rendered with known visual traits — 2,400 training /
-  600 held-out for the CNN run. Held-out results are in
-  [TRAINING_REPORT.md](TRAINING_REPORT.md), measured on that synthetic data.
-- **Production path:** training/fine-tuning this CNN (or a larger one)
-  on real pickup photos. This service is already collecting exactly the
-  labels that training will need — every pickup recorded through
-  `/api/pickups` carries the collector-confirmed verdict.
+- Training data (v2, `scripts/train_v2.py`): 5,944 REAL photos from
+  TrashNet (MIT) + the Garbage Classification 12-class set — wet =
+  biological, hazardous = battery, dry = paper/cardboard/trash,
+  recyclable = glass/metal/plastic; clothes/shoes excluded. Full
+  metrics in [TRAINING_REPORT.md](TRAINING_REPORT.md). The v1 CNN was
+  trained on procedurally generated synthetic images
+  (`wastevision/dataset.py`, `scripts/train_cnn.py`) and scored 5/8 on
+  a real-photo spot check; v2 also scores 5/8 on that same (much
+  harder, mixed-pile) spot check while fixing wet-compost and plain
+  cardboard — see the report's honest-scope section.
+- **Production path:** fine-tuning on real pickup photos. This service
+  is already collecting exactly the labels that training will need —
+  every pickup recorded through `/api/pickups` carries the
+  collector-confirmed verdict.
 
 ## Categories and guidance
 
@@ -55,7 +65,8 @@ python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
 # torch (CPU wheel — see the note in requirements.txt):
 ./venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
 
-./venv/bin/python scripts/train_cnn.py          # CNN: writes model/cnn.pt + meta.json + TRAINING_REPORT.md
+./venv/bin/python scripts/train_v2.py           # v2 CNN (real photos): writes model/cnn.pt + meta.json + TRAINING_REPORT.md; needs the two public datasets under ~/workspace/datasets (see script header)
+./venv/bin/python scripts/train_cnn.py          # v1 CNN on synthetic data (historical)
 ./venv/bin/python scripts/generate_dataset.py   # synthetic demo dataset (for the RF baseline)
 ./venv/bin/python scripts/train_model.py        # RF baseline fallback bundle (model/model.pkl)
 ./venv/bin/uvicorn wastevision.app:app --port 8770
@@ -126,12 +137,14 @@ ledger and the API error paths. See [TESTING.md](TESTING.md).
 - `web/dashboard.html` — the dashboard page served at `GET /`;
   `docs/dashboard.png` — a screenshot of it running.
 - `scripts/` — dataset generation + training entry points
-  (`train_cnn.py` for the CNN, `train_model.py` for the RF baseline).
-- `model/` — trained bundles (small, committed on purpose): the CNN weights ship as `cnn.pt.b64` (base64 text, because the push channel cannot carry binary files) and are unpacked to `cnn.pt` automatically on first load; `model.pkl` is the RandomForest fallback bundle
+  (`train_v2.py` for the current real-photo CNN, `train_cnn.py` for the
+  v1 synthetic CNN, `train_model.py` for the RF baseline).
+- `model/` — trained bundles (small, committed on purpose): the CNN weights ship as `cnn.pt.b64` (base64 text of a float16 checkpoint, because the push channel cannot carry binary files) and are unpacked to `cnn.pt` automatically on first load; `model.pkl` is the RandomForest fallback bundle
   (primary) + `meta.json`, and `model.pkl` (RandomForest fallback).
-- `data/samples/` — a few synthetic sample images. The full generated
-  dataset under `data/dataset/` is gitignored and reproducible from
-  `scripts/generate_dataset.py`.
+- `data/samples/` — real photos (held-out images from the v2 training
+  datasets, 2 per category) used as the dashboard's sample tags. The
+  full generated synthetic dataset under `data/dataset/` is gitignored
+  and reproducible from `scripts/generate_dataset.py`.
 - `TRAINING_REPORT.md` — real held-out metrics from the training run.
 
 ## License

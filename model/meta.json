@@ -6,10 +6,13 @@
     "recyclable",
     "wet"
   ],
-  "held_out_accuracy": 1.0,
-  "input_size": 64,
-  "n_train": 2400,
-  "n_test": 600,
-  "epochs": 12,
+  "held_out_accuracy": 0.9564,
+  "held_out_data": "real photos only (TrashNet + Garbage Classification 12-class)",
+  "input_size": 128,
+  "arch": "mobilenet_v3",
+  "n_train": 5944,
+  "n_test": 986,
+  "epochs": 14,
+  "training_data": "100% real photos: TrashNet (MIT) + Garbage Classification 12-class (HF mirror); clothes/shoes excluded",
   "fallback": "sklearn-random-forest bundle (model.pkl) if CNN weights/torch are unavailable"
 }

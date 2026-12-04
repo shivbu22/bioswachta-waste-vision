@@ -8,3 +8,4 @@ python-multipart
 # wheel — the default PyPI wheel bundles CUDA and is ~10x larger:
 #   pip install torch --index-url https://download.pytorch.org/whl/cpu
 torch
+torchvision
