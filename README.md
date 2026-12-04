@@ -10,12 +10,13 @@ Nothing here modifies the main BioSwachta apps.
 
 ## Honest scope — read this first
 
-**The classifier is a real CNN trained on real photos** (v4) — 97.2%
-held-out accuracy on 986 real photos it never trained on (the same
-test slice every version is judged on). It is still not a production
-waste-recognition model: the training photos are mostly staged,
-single-object shots, so accuracy on messy bin-side photos of mixed
-waste will be lower.
+**The classifier is a real CNN trained on real photos** (v6) — 96.6%
+held-out accuracy on 986 dataset photos it never trained on (the
+same test slice every version is judged on), and the strongest
+field scores of any version: 63.5% on fresh web photos, 75% on
+hazardous web photos, 66.7% on held-out scene photos. It is still
+not a production waste-recognition model: accuracy on messy bin-side
+photos of mixed waste remains well below dataset-photo accuracy.
 
 - Model: MobileNetV3-Small (ImageNet pretrained) fine-tuned as a CNN
   via transfer learning (`wastevision/cnn.py`, arch `mobilenet_v3`,
@@ -31,12 +32,14 @@ waste will be lower.
   on hand-crafted colour/texture features (numpy nearest-centroid if
   sklearn is unavailable) — is kept as `model/model.pkl` and used
   automatically only if the CNN weights or torch are unavailable.
-- Training data (v4, `scripts/train_v4.py`): 11,303 REAL photos from
+- Training data (v6, `scripts/train_v6.py`): 11,789 REAL photos —
   TrashNet (MIT) + the Garbage Classification 12-class set (full
-  pools, wet/hazardous oversampled ×2) — wet = biological, hazardous
-  = battery, dry = paper/cardboard/trash, recyclable =
-  glass/metal/plastic; clothes/shoes excluded. Full metrics and the
-  v1–v5 round history in [TRAINING_REPORT.md](TRAINING_REPORT.md).
+  pools, wet/hazardous oversampled ×2) plus ~200 harvested real-world
+  scene photos that expand hazardous beyond batteries (drums, medical
+  waste, e-waste, chemical containers) — wet = biological, dry =
+  paper/cardboard/trash, recyclable = glass/metal/plastic;
+  clothes/shoes excluded. Full metrics and the v1–v6 round history in
+  [TRAINING_REPORT.md](TRAINING_REPORT.md).
   The v1 CNN was trained on procedurally generated synthetic images
   (`wastevision/dataset.py`, `scripts/train_cnn.py`); on a spot check
   of 8 messy web pile photos the real-data models score 5/8 — see the
@@ -66,7 +69,8 @@ python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
 # torch (CPU wheel — see the note in requirements.txt):
 ./venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
 
-./venv/bin/python scripts/train_v4.py           # v4 CNN (real photos, full pools): writes model/cnn.pt + meta.json + TRAINING_REPORT.md; needs the two public datasets under ~/workspace/datasets (see train_v2.py header)
+./venv/bin/python scripts/train_v6.py           # v6 CNN (current shipped model; full pools + scene photos): writes model/cnn.pt + meta.json + TRAINING_REPORT.md; needs the datasets under ~/workspace/datasets (see script header)
+./venv/bin/python scripts/train_v4.py           # v4 CNN (best dataset-only score, 97.16%) — not shipped
 ./venv/bin/python scripts/train_v2.py           # v2 CNN (capped pools, 128px) — superseded by v4
 ./venv/bin/python scripts/train_cnn.py          # v1 CNN on synthetic data (historical)
 ./venv/bin/python scripts/generate_dataset.py   # synthetic demo dataset (for the RF baseline)
@@ -139,7 +143,7 @@ ledger and the API error paths. See [TESTING.md](TESTING.md).
 - `web/dashboard.html` — the dashboard page served at `GET /`;
   `docs/dashboard.png` — a screenshot of it running.
 - `scripts/` — dataset generation + training entry points
-  (`train_v4.py` for the current real-photo CNN, `train_cnn.py` for the
+  (`train_v6.py` for the current real-photo CNN, `train_cnn.py` for the
   v1 synthetic CNN, `train_model.py` for the RF baseline).
 - `model/` — trained bundles (small, committed on purpose): the CNN weights ship as `cnn.pt.b64` (base64 text of a float16 checkpoint, because the push channel cannot carry binary files) and are unpacked to `cnn.pt` automatically on first load; `model.pkl` is the RandomForest fallback bundle
   (primary) + `meta.json`, and `model.pkl` (RandomForest fallback).
