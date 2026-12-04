@@ -1,7 +1,9 @@
 """BioSwachta Waste Vision — FastAPI service.
 
   POST /api/classify   image upload -> category, confidence, guidance,
-                       low-confidence flag (< 0.5: collector must confirm)
+                       low-confidence flag (< 0.5: collector must confirm),
+                       plus llm_identification / llm_used from the optional
+                       tiny-LLM layer (template fallback, never fatal)
   POST /api/pickups    record a collector-verified pickup
   GET  /api/score/{society_id}   society segregation score
   GET  /api/health
@@ -22,6 +24,7 @@ from pydantic import BaseModel
 
 from .classifier import Predictor
 from .features import InvalidImageError, load_image
+from .identifier import identify
 from .ledger import ScoreLedger
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -63,6 +66,15 @@ async def classify(image: UploadFile = File(...)):
         result = get_predictor().predict(img)
     except FileNotFoundError:
         return _err(503, "model_missing", "Classifier model is not trained yet.")
+    # Optional tiny-LLM identification line. identify() never raises and
+    # falls back to a template line; the CNN category is never changed.
+    try:
+        text, used = identify(result)
+    except Exception:  # belt and braces — classify must not fail on the LLM
+        from .identifier import template_identification
+        text, used = template_identification(result), False
+    result["llm_identification"] = text
+    result["llm_used"] = used
     return result
 
 
@@ -89,7 +101,18 @@ def get_score(society_id: str):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "model_trained": os.path.exists(os.path.join(MODEL_DIR, "model.pkl")),
+    import json
+    model_kind = None
+    meta_path = os.path.join(MODEL_DIR, "meta.json")
+    if os.path.exists(meta_path):
+        try:
+            with open(meta_path) as f:
+                model_kind = json.load(f).get("model_kind")
+        except (ValueError, OSError):
+            model_kind = None
+    trained = (os.path.exists(os.path.join(MODEL_DIR, "cnn.pt"))
+               or os.path.exists(os.path.join(MODEL_DIR, "model.pkl")))
+    return {"ok": True, "model_trained": trained, "model_kind": model_kind,
             "max_image_mb": MAX_IMAGE_BYTES // (1024 * 1024)}
 
 

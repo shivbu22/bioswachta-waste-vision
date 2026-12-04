@@ -1,10 +1,15 @@
 {
-  "model_kind": "sklearn-random-forest",
+  "model_kind": "cnn-pytorch",
   "classes": [
     "dry",
     "hazardous",
     "recyclable",
     "wet"
   ],
-  "held_out_accuracy": 1.0
+  "held_out_accuracy": 1.0,
+  "input_size": 64,
+  "n_train": 2400,
+  "n_test": 600,
+  "epochs": 12,
+  "fallback": "sklearn-random-forest bundle (model.pkl) if CNN weights/torch are unavailable"
 }

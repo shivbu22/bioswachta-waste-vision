@@ -180,3 +180,96 @@ def test_api_pickup_invalid_category_422(client):
 def test_api_health(client):
     r = client.get("/api/health")
     assert r.status_code == 200 and r.json()["ok"] is True
+
+
+# ---------- CNN predictor (primary backend) ----------
+
+@pytest.fixture(scope="session")
+def cnn_model_dir(tmp_path_factory):
+    """Train a tiny real CNN into a tmp model dir (cnn.pt + meta.json)."""
+    import json
+
+    from wastevision.cnn import save_checkpoint, train_cnn
+
+    root = tmp_path_factory.mktemp("wvcnn")
+    model_dir = root / "model"
+    model_dir.mkdir()
+
+    def build(n, base):
+        X, y = [], []
+        for ci, cat in enumerate(CATEGORY_NAMES):
+            for i in range(n):
+                X.append(render_sample(cat, base + ci * 10_000 + i))
+                y.append(ci)
+        return X, y
+
+    Xtr, ytr = build(12, 555_000)
+    Xte, yte = build(6, 777_000)
+    metrics = train_cnn(Xtr, ytr, Xte, yte, epochs=4, batch_size=32, seed=3)
+    save_checkpoint(metrics["model"], str(model_dir / "cnn.pt"))
+    (model_dir / "meta.json").write_text(json.dumps(
+        {"model_kind": "cnn-pytorch", "classes": CATEGORY_NAMES,
+         "held_out_accuracy": metrics["accuracy"], "input_size": 64}))
+    return str(model_dir)
+
+
+def test_cnn_predictor_loads_and_predicts(cnn_model_dir):
+    p = Predictor(cnn_model_dir)
+    assert p.backend == "cnn"
+    assert p.kind == "cnn-pytorch"
+    for cat in CATEGORY_NAMES:
+        out = p.predict(render_sample(cat, 4242))
+        assert out["category"] in CATEGORY_NAMES
+        assert out["model_kind"] == "cnn-pytorch"
+        assert 0.0 <= out["confidence"] <= 1.0
+        total = sum(out["probabilities"].values())
+        assert abs(total - 1.0) < 0.01, f"probabilities sum to {total}"
+        assert out["confidence"] == max(out["probabilities"].values())
+        assert out["guidance"]["action"]
+
+
+def test_cnn_predictor_prefers_cnn_over_rf_bundle(cnn_model_dir, trained_model_dir):
+    # A model dir containing BOTH bundles must serve the CNN (meta-driven).
+    import shutil
+    for name in ("model.pkl",):
+        shutil.copy(os.path.join(trained_model_dir["model_dir"], name),
+                    os.path.join(cnn_model_dir, name))
+    p = Predictor(cnn_model_dir)
+    assert p.backend == "cnn"
+
+
+# ---------- tiny-LLM identifier layer ----------
+
+def _fake_result():
+    return {"category": "wet", "confidence": 0.93,
+            "probabilities": {"wet": 0.93, "dry": 0.04,
+                              "recyclable": 0.02, "hazardous": 0.01},
+            "guidance": guidance_for("wet")}
+
+
+def test_identifier_fallback_when_llm_unreachable(monkeypatch):
+    from wastevision.identifier import identify
+    monkeypatch.setenv("LLM_IDENTIFY_ENABLED", "1")
+    monkeypatch.setenv("LLM_API_URL", "http://127.0.0.1:9/v1")  # nothing there
+    text, used = identify(_fake_result(), timeout=5)
+    assert used is False
+    assert "wet waste" in text.lower()
+    assert "93%" in text
+
+
+def test_identifier_disabled_uses_template(monkeypatch):
+    from wastevision.identifier import identify
+    monkeypatch.setenv("LLM_IDENTIFY_ENABLED", "0")
+    text, used = identify(_fake_result(), timeout=5)
+    assert used is False
+    assert "compost" in text.lower()
+
+
+def test_api_classify_includes_llm_fields(client, monkeypatch):
+    monkeypatch.setenv("LLM_API_URL", "http://127.0.0.1:9/v1")
+    r = _post_image(client, png_bytes(render_sample("dry", 99)))
+    assert r.status_code == 200
+    body = r.json()
+    assert isinstance(body["llm_identification"], str)
+    assert body["llm_identification"]
+    assert body["llm_used"] is False

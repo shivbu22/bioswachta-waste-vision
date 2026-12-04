@@ -1,12 +1,17 @@
-"""Train / save / load / predict for the baseline classifier.
+"""Train / save / load / predict for the Waste Vision classifier.
 
-Primary model: scikit-learn RandomForest on the hand-crafted features.
-Fallback (if sklearn is unavailable at train or load time): a numpy
-nearest-centroid classifier on standardised features. Both are saved as a
-single pickle bundle so serving code is identical either way.
+Serving (Predictor) is CNN-first: when model/meta.json says
+"cnn-pytorch" and model/cnn.pt loads, the PyTorch CNN
+(wastevision/cnn.py) is the primary model and its softmax is the
+probability source. Otherwise Predictor falls back to the baseline
+bundle below — a scikit-learn RandomForest on hand-crafted features
+(numpy nearest-centroid if sklearn is unavailable). train() in this
+module still trains that RandomForest baseline; the CNN is trained by
+scripts/train_cnn.py, which also rewrites meta.json.
 """
 from __future__ import annotations
 
+import json
 import os
 import pickle
 
@@ -94,18 +99,51 @@ def train(data_root: str, model_dir: str) -> dict:
 
 
 class Predictor:
+    """CNN primary (meta.json model_kind == 'cnn-pytorch' + cnn.pt),
+    RandomForest pickle bundle as automatic fallback."""
+
     def __init__(self, model_dir: str):
-        with open(os.path.join(model_dir, MODEL_FILE), "rb") as f:
-            bundle = pickle.load(f)
-        self.model = bundle["model"]
-        self.kind = bundle["kind"]
-        self.classes = list(bundle["classes"])
-        # sklearn models order proba columns by their own classes_
-        self._proba_classes = list(getattr(self.model, "classes_", self.classes))
+        self.model_dir = model_dir
+        self._cnn = None
+        self.model = None
+        meta = {}
+        meta_path = os.path.join(model_dir, META_FILE)
+        if os.path.exists(meta_path):
+            try:
+                with open(meta_path) as f:
+                    meta = json.load(f)
+            except (ValueError, OSError):
+                meta = {}
+        self.meta = meta
+
+        if meta.get("model_kind") == "cnn-pytorch":
+            try:
+                from .cnn import CNNBackend
+                self._cnn = CNNBackend(model_dir)
+            except Exception:
+                self._cnn = None  # fall through to the RF bundle
+
+        if self._cnn is not None:
+            self.kind = self._cnn.kind
+            self.classes = list(self._cnn.classes)
+            self._proba_classes = self.classes
+            self.backend = "cnn"
+        else:
+            with open(os.path.join(model_dir, MODEL_FILE), "rb") as f:
+                bundle = pickle.load(f)
+            self.model = bundle["model"]
+            self.kind = bundle["kind"]
+            self.classes = list(bundle["classes"])
+            # sklearn models order proba columns by their own classes_
+            self._proba_classes = list(getattr(self.model, "classes_", self.classes))
+            self.backend = "random-forest"
 
     def predict(self, img: Image.Image) -> dict:
-        feats = extract_features(img).reshape(1, -1)
-        proba = self.model.predict_proba(feats)[0]
+        if self._cnn is not None:
+            proba = self._cnn.predict_proba(img)
+        else:
+            feats = extract_features(img).reshape(1, -1)
+            proba = self.model.predict_proba(feats)[0]
         best = int(np.argmax(proba))
         category = self._proba_classes[best]
         confidence = float(proba[best])

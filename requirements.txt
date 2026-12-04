@@ -4,3 +4,7 @@ scikit-learn
 fastapi
 uvicorn
 python-multipart
+# PyTorch for the CNN classifier (wastevision/cnn.py). Install the CPU
+# wheel — the default PyPI wheel bundles CUDA and is ~10x larger:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch
