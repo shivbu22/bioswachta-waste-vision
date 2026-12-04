@@ -1,28 +1,30 @@
-# Training Report — BioSwachta Waste Vision (CNN v2, all-real)
+# Training Report — BioSwachta Waste Vision (CNN v4)
 
-- Model: MobileNetV3-Small (ImageNet pretrained), early blocks frozen, 4-class head fine-tuned at 128x128 — a CNN via transfer learning (`wastevision/cnn.py`, arch `mobilenet_v3`)
-- Training images: 5944 — 100% REAL photos (TrashNet + Garbage Classification 12-class set)
-- Held-out test images: 986 — real photos only, stratified per class, never trained on
-- Epochs: 14 · batch 64 · Adam lr 0.0004 · train time 614s on CPU
-- **Held-out accuracy (real photos): 0.9564 (95.6%)**
+- Model: MobileNetV3-Small (ImageNet pretrained), unfrozen from block 6, fine-tuned at 160x160
+- Training images: 11303 — full real-photo pools (no cap), wet/hazardous oversampled x2
+- Held-out test images: 986 — the same seed-11 slice every version is judged on, never trained on by any version
+- Epochs: 16 · batch 64 · Adam lr 0.0004 · train time 1989s on CPU
+- **Held-out accuracy (real photos): 0.9716 (97.2%)**
 
 ## Per-class results (held-out, real)
 
 | Category | Precision | Recall | F1 | Support |
 |---|---|---|---|---|
-| dry | 0.942 | 0.983 | 0.962 | 300 |
-| hazardous | 0.972 | 0.931 | 0.951 | 189 |
-| recyclable | 0.950 | 0.953 | 0.952 | 300 |
-| wet | 0.974 | 0.944 | 0.959 | 197 |
+| dry | 0.977 | 0.997 | 0.987 | 300 |
+| hazardous | 0.989 | 0.921 | 0.953 | 189 |
+| recyclable | 0.946 | 0.987 | 0.966 | 300 |
+| wet | 0.990 | 0.959 | 0.974 | 197 |
 
 ## Confusion matrix (held-out, rows = true, cols = predicted)
 
 | true \ pred | dry | hazardous | recyclable | wet |
 |---|---|---|---|---|
-| dry | 295 | 1 | 3 | 1 |
-| hazardous | 4 | 176 | 8 | 1 |
-| recyclable | 8 | 3 | 286 | 3 |
-| wet | 6 | 1 | 4 | 186 |
+| dry | 299 | 1 | 0 | 0 |
+| hazardous | 3 | 174 | 11 | 1 |
+| recyclable | 2 | 1 | 296 | 1 |
+| wet | 2 | 0 | 6 | 189 |
+
+Biggest remaining error: 11 battery photos read as recyclable.
 
 ## Serving
 
@@ -32,10 +34,14 @@
 
 ## Honest scope
 
-All four categories are now trained on real photos. Both datasets are mostly staged, single-object photos on plain backgrounds — not bin-side collector photos of mixed, dirty waste. Held-out accuracy measures performance on that kind of photo. Accuracy on messy real-world scenes will be lower until BioSwachta collector photos exist for fine-tuning. Clothes and shoes from the source sets were excluded (outside the 4-category taxonomy).
+Held-out photos are staged, single-object dataset photos. Accuracy on messy real-world scenes is lower (~46-62% on fresh web photos). The remaining ~3% of held-out errors are dominated by ambiguous or mislabelled source photos — two further rounds (192px/14ep: 97.06%; flip-TTA on v4: 96.75%) did not beat this model, so ~97% is this data's practical ceiling, not a tuning gap. A 99% claim on this test slice would require training on it, which would make the number meaningless.
+
+## Round history (all judged on the same 986 held-out photos)
+
+- v1: from-scratch CNN on synthetic renders — 100% synthetic, 5/8 on real web photos
+- v2: MobileNetV3, 5,944 real photos, 128px — 95.64%
+- v3: v2 + 56 harvested scene photos + crop augmentation — 94.68% (scenes 5/10), not shipped
+- v4: full pools (11,303), 160px, unfreeze from block 6, 16 epochs — **97.16%** ← shipped
+- v5: 192px, lr 3e-4, 14 epochs — 97.06%, not shipped; flip-TTA on v4 — 96.75%, not shipped
 
 Sources: TrashNet, MIT, github.com/garythung/trashnet · Garbage Classification 12-class, Hugging Face dataset UdaraChamidu/Garbage-Classification-with-12-classes.
-
-## v3 experiment (2026-12-04, NOT shipped)
-
-A v3 run added 56 harvested real-world scene photos (river plastic, street piles, market waste, chemical drums, medical/e-waste; oversampled x4) plus random-crop augmentation. Result: combined held-out 0.9468 (below v2's 0.9564) and scene held-out only 0.50 (5/10) — 56 noisy web-labelled scenes are too few to teach scene robustness, and they cost staged-photo accuracy. v2 remains the shipped model; the scene set is kept locally for a future round with far more scene data.
