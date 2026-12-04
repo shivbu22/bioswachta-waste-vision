@@ -35,3 +35,7 @@
 All four categories are now trained on real photos. Both datasets are mostly staged, single-object photos on plain backgrounds — not bin-side collector photos of mixed, dirty waste. Held-out accuracy measures performance on that kind of photo. Accuracy on messy real-world scenes will be lower until BioSwachta collector photos exist for fine-tuning. Clothes and shoes from the source sets were excluded (outside the 4-category taxonomy).
 
 Sources: TrashNet, MIT, github.com/garythung/trashnet · Garbage Classification 12-class, Hugging Face dataset UdaraChamidu/Garbage-Classification-with-12-classes.
+
+## v3 experiment (2026-12-04, NOT shipped)
+
+A v3 run added 56 harvested real-world scene photos (river plastic, street piles, market waste, chemical drums, medical/e-waste; oversampled x4) plus random-crop augmentation. Result: combined held-out 0.9468 (below v2's 0.9564) and scene held-out only 0.50 (5/10) — 56 noisy web-labelled scenes are too few to teach scene robustness, and they cost staged-photo accuracy. v2 remains the shipped model; the scene set is kept locally for a future round with far more scene data.
