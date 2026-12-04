@@ -34,7 +34,7 @@ Biggest remaining error: 11 battery photos read as recyclable.
 
 ## Honest scope
 
-Held-out photos are staged, single-object dataset photos. Accuracy on messy real-world scenes is lower (~46-62% on fresh web photos). The remaining ~3% of held-out errors are dominated by ambiguous or mislabelled source photos — two further rounds (192px/14ep: 97.06%; flip-TTA on v4: 96.75%) did not beat this model, so ~97% is this data's practical ceiling, not a tuning gap. A 99% claim on this test slice would require training on it, which would make the number meaningless.
+Held-out photos are staged, single-object dataset photos. Accuracy on messy real-world scenes is lower (~57% on fresh web photos for this model). The remaining ~3% of held-out errors are dominated by ambiguous or mislabelled source photos — further rounds (192px/14ep: 97.06%; flip-TTA: 96.75%) did not beat this model, so ~97% is this data's practical ceiling, not a tuning gap. A 99% claim on this test slice would require training on it, which would make the number meaningless.
 
 ## Round history (all judged on the same 986 held-out photos)
 
@@ -43,5 +43,6 @@ Held-out photos are staged, single-object dataset photos. Accuracy on messy real
 - v3: v2 + 56 harvested scene photos + crop augmentation — 94.68% (scenes 5/10), not shipped
 - v4: full pools (11,303), 160px, unfreeze from block 6, 16 epochs — **97.16%** ← shipped
 - v5: 192px, lr 3e-4, 14 epochs — 97.06%, not shipped; flip-TTA on v4 — 96.75%, not shipped
+- v6: v4 + ~200 scene photos (hazardous expanded: drums/medical/e-waste/containers) — 96.65% held-out, but field tests much stronger: fresh web photos 63.5% (v4: 56.8%), hazardous fresh photos 75% (v4: 20%), scene held-out 66.7%. Kept as an alternative build (`scripts/train_v6.py`); v4 stays shipped on the 97% headline. Switching is a product call: v6 is the better field model, v4 the better dataset model.
 
-Sources: TrashNet, MIT, github.com/garythung/trashnet · Garbage Classification 12-class, Hugging Face dataset UdaraChamidu/Garbage-Classification-with-12-classes.
+Sources: TrashNet, MIT, github.com/garythung/trashnet · Garbage Classification 12-class, Hugging Face dataset UdaraChamidu/Garbage-Classification-with-12-classes · scene photos via public image search, 2026-12-04/05.
