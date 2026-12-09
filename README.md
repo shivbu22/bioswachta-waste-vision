@@ -1,158 +1,108 @@
-# BioSwachta Waste Vision
+<h1 align="center">BioSwachta Waste Vision</h1>
 
-A waste-segregation vision service for [BioSwachta](https://ozomin.in):
-a collector photographs waste at pickup, the service suggests a category
-with handling guidance, the collector confirms or corrects it, and every
-verified pickup builds the housing society's **segregation score**.
+<p align="center"><b>A waste-segregation vision service for <a href="https://ozomin.in">BioSwachta</a>: a collector photographs waste at pickup, the service suggests a category with handling guidance, the collector confirms or corrects it, and every verified pickup builds the housing society's segregation score.</b></p>
 
-Standalone module — the BioSwachta collector app calls it over HTTP.
-Nothing here modifies the main BioSwachta apps.
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white" alt="FastAPI">
+  <img src="https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white" alt="PyTorch">
+  <img src="https://img.shields.io/badge/tests-20%20passing-brightgreen" alt="20 tests passing">
+  <img src="https://img.shields.io/badge/measured%20accuracy-84.6%25-orange" alt="84.6% measured combined accuracy">
+  <img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="MIT License">
+</p>
 
-## Honest scope — read this first
+<p align="center"><img src="docs/dashboard.png" alt="Waste Vision dashboard" width="720"></p>
 
-**The classifier is a real CNN trained on real photos** (v6) — 96.6%
-held-out accuracy on 986 dataset photos it never trained on (the
-same test slice every version is judged on), and the strongest
-field scores of any version: 63.5% on fresh web photos, 75% on
-hazardous web photos, 66.7% on held-out scene photos. It is still
-not a production waste-recognition model: accuracy on messy bin-side
-photos of mixed waste remains well below dataset-photo accuracy.
+Standalone module — the BioSwachta collector app calls it over HTTP. Nothing here modifies the main BioSwachta apps.
 
-- Model: MobileNetV3-Small (ImageNet pretrained) fine-tuned as a CNN
-  via transfer learning (`wastevision/cnn.py`, arch `mobilenet_v3`,
-  160×160 input). Its softmax output is the `probabilities` source
-  when serving. (The earlier from-scratch CNN in the same module is
-  kept for tests and as a lightweight alternative.)
-- Identification line: an optional tiny-LLM layer
-  (`wastevision/identifier.py`) verbalises the CNN's verdict into one
-  short line (`llm_identification`). It never changes the category, and
-  on any failure it falls back to a deterministic template line
-  (`llm_used: false`).
-- Fallback model: the previous baseline — a scikit-learn RandomForest
-  on hand-crafted colour/texture features (numpy nearest-centroid if
-  sklearn is unavailable) — is kept as `model/model.pkl` and used
-  automatically only if the CNN weights or torch are unavailable.
-- Training data (v6, `scripts/train_v6.py`): 11,789 REAL photos —
-  TrashNet (MIT) + the Garbage Classification 12-class set (full
-  pools, wet/hazardous oversampled ×2) plus ~200 harvested real-world
-  scene photos that expand hazardous beyond batteries (drums, medical
-  waste, e-waste, chemical containers) — wet = biological, dry =
-  paper/cardboard/trash, recyclable = glass/metal/plastic;
-  clothes/shoes excluded. Full metrics and the v1–v6 round history in
-  [TRAINING_REPORT.md](TRAINING_REPORT.md).
-  The v1 CNN was trained on procedurally generated synthetic images
-  (`wastevision/dataset.py`, `scripts/train_cnn.py`); on a spot check
-  of 8 messy web pile photos the real-data models score 5/8 — see the
-  report's honest-scope section.
-- **Production path:** fine-tuning on real pickup photos. This service
-  is already collecting exactly the labels that training will need —
-  every pickup recorded through `/api/pickups` carries the
-  collector-confirmed verdict.
+## Honest Scope — Read This First
 
-## Categories and guidance
+The classifier is a real CNN trained on real photos, judged on fixed test sets that every version is measured against. **Current measured combined accuracy is 84.6%.** The 95% target has **not** been reached, and accuracy on messy, mixed bin-side photos remains the hard case — that is stated plainly here and in `TRAINING_REPORT.md`, because a model card that hides its weak set is worse than no model card.
 
-| Category | Stream (3R) | Guidance |
-|---|---|---|
-| wet | Compost (Reduce) | Compost it — green bin, no plastic mixed in |
-| dry | General (Reduce) | General dry waste — keep dry, bagged separately |
-| recyclable | Sell scrap (Recycle/Reuse) | Rinse, keep dry, hand over as scrap |
-| hazardous | Special handling | Seal it, hand to the collector separately, never mix |
+## Measured Accuracy (current model, v9 lineage)
 
-When the classifier's confidence is **below 0.5**, the response sets
-`low_confidence: true` and `needs_collector_confirmation: true` — the app
-must ask the collector to confirm the category by eye.
+| Test set | Accuracy |
+|---|---|
+| Held-out dataset photos | **92.9%** |
+| RealWaste | **89.1%** |
+| Kaggle waste dataset | **80.6%** |
+| Fresh web photos (field-like) | **62.2%** |
+| **Combined** | **84.6%** |
+| Target | 95% — **not yet reached** |
 
-## Run
+## Key Features
+
+- **Four-category classification** — wet, dry, recyclable, hazardous, with confidence and per-class probabilities
+- **Handling guidance** — every suggestion returns the stream, action and instruction for that category
+- **Human-in-the-loop by design** — low-confidence results are flagged `needs_collector_confirmation`; the collector confirms or corrects, and only verified pickups count
+- **Segregation score** — verified pickups accumulate into a per-society segregation score/ledger
+- **Dashboard** — a single-page UI (served at `GET /`) to classify a photo and see the suggestion, confidence and guidance
+- **Fallback model** — a scikit-learn RandomForest bundle ships alongside the CNN
+
+## How It Works
+
+```
+Collector photo ──► POST /api/classify ──► PyTorch CNN (primary)
+                                                │  (RandomForest fallback)
+                                                ▼
+              category + confidence + probabilities + handling guidance
+                                                │
+                          low confidence? ──► collector confirms / corrects
+                                                │
+                                                ▼
+                                   verified pickup ──► society segregation score
+```
+
+## API
+
+- `POST /api/classify` — multipart field `image`. Returns `category`, `confidence`, `probabilities`, `guidance` (stream, action, instruction), `low_confidence`, `needs_collector_confirmation`, and `model_kind` (`cnn-pytorch` when the CNN is serving).
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Service | FastAPI, Uvicorn |
+| Primary model | CNN (PyTorch / torchvision) |
+| Fallback model | scikit-learn RandomForest |
+| Imaging | Pillow, NumPy |
+| Tests | pytest (20) |
+
+## Quickstart
 
 ```bash
 python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
 # torch (CPU wheel — see the note in requirements.txt):
 ./venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
 
-./venv/bin/python scripts/train_v6.py           # v6 CNN (current shipped model; full pools + scene photos): writes model/cnn.pt + meta.json + TRAINING_REPORT.md; needs the datasets under ~/workspace/datasets (see script header)
-./venv/bin/python scripts/train_v4.py           # v4 CNN (best dataset-only score, 97.16%) — not shipped
-./venv/bin/python scripts/train_v2.py           # v2 CNN (capped pools, 128px) — superseded by v4
-./venv/bin/python scripts/train_cnn.py          # v1 CNN on synthetic data (historical)
-./venv/bin/python scripts/generate_dataset.py   # synthetic demo dataset (for the RF baseline)
-./venv/bin/python scripts/train_model.py        # RF baseline fallback bundle (model/model.pkl)
-./venv/bin/uvicorn wastevision.app:app --port 8770
+./venv/bin/uvicorn wastevision.app:app --port 8770   # dashboard at http://127.0.0.1:8770/
+./venv/bin/python -m pytest tests/ -q                # 20 tests
 ```
 
-(`uvicorn` is in requirements.txt for local runs.)
+Training and evaluation entry points live in `scripts/` (`train_v9c.py` / `train_v9d.py` for the current lineage, `eval_model.py` to score any checkpoint on every test set). The CNN weights ship in `model/` as `cnn.pt.b64` (a base64 float16 checkpoint) and are unpacked automatically on first load.
 
-## API
+## Project Structure
 
-- `POST /api/classify` — multipart field `image`. Returns `category`,
-  `confidence`, `probabilities`, `guidance` (stream, action, instruction),
-  `low_confidence`, `needs_collector_confirmation`, `model_kind`
-  (`cnn-pytorch` when the CNN is serving), plus `llm_identification`
-  (one-line identification from the tiny-LLM layer, or its template
-  fallback) and `llm_used` (whether the LLM actually produced it).
-  Errors: empty upload `400`, image over 5 MB `413`, unreadable image `422`
-  — all as structured JSON `{"error": {"code", "message"}}`.
-- `POST /api/pickups` — `{"society_id", "category", "collector_confirmed_correct"}`.
-  Returns the record and the society's updated score.
-- `GET /api/score/{society_id}` — `{total_pickups, correct, incorrect,
-  segregation_score_pct, by_category}`. Score is `null` until a society has
-  pickups (no data is not a zero score).
-- `GET /api/health`
-
-Env overrides: `MODEL_DIR`, `LEDGER_PATH`, `MAX_IMAGE_BYTES`.
-Tiny-LLM layer: `LLM_API_URL` (default `http://127.0.0.1:11434/v1`),
-`LLM_MODEL` (default `qwen2.5:1.5b-instruct`),
-`LLM_IDENTIFY_ENABLED` (default `1`; `0` disables the LLM call and the
-template line is always used).
-
-## Dashboard
-
-A single-page dashboard is served at `GET /` once the service is running
-(`web/dashboard.html`, no build step):
-
-- **Classify a photo** — click or drop an image onto the circular upload
-  target; the suggested category, confidence and handling guidance come
-  straight from `/api/classify`. Low-confidence results show a
-  "confirm with the collector" prompt. Eight bundled sample images are
-  offered as one-tap pills (served read-only from `data/samples/` under
-  `/samples`), and API errors (empty / over 5 MB / unreadable image) are
-  shown as calm inline messages.
-- **Society segregation score** — enter a society ID to see its score from
-  `/api/score/{society_id}`, with per-category pickup counts. A society
-  with no pickups shows "No pickups yet", never a 0% score.
-
-![Waste Vision dashboard](docs/dashboard.png)
-
-The screenshot above was taken against the live service: a bundled wet
-sample classified at 98.5% confidence, and the score for a demo society
-whose pickups were recorded through `/api/pickups` for the capture.
-
-## Tests
-
-```bash
-./venv/bin/python -m pytest tests/ -q
+```
+wastevision/
+  app.py          FastAPI service
+  cnn.py          PyTorch CNN classifier
+  classifier.py   Classification orchestration + fallback
+  categories.py   Category + guidance definitions
+  ledger.py       Verified-pickup ledger / segregation score
+model/            Trained bundles (cnn.pt.b64 + meta.json, RF fallback)
+scripts/          Training + evaluation entry points
+web/              Single-page dashboard
+tests/            pytest suite (20 tests)
+TRAINING_REPORT.md  Full training history and honest per-set scores
 ```
 
-Fully offline: the suite generates a small synthetic dataset, trains a real
-model in a fixture, and exercises features, training, prediction, the score
-ledger and the API error paths. See [TESTING.md](TESTING.md).
+## Status / Roadmap
 
-## Files
-
-- `wastevision/` — categories/guidance, features, dataset generator,
-  CNN (`cnn.py`), classifier (CNN-first predict + RF train), tiny-LLM
-  identifier (`identifier.py`), score ledger, FastAPI app.
-- `web/dashboard.html` — the dashboard page served at `GET /`;
-  `docs/dashboard.png` — a screenshot of it running.
-- `scripts/` — dataset generation + training entry points
-  (`train_v6.py` for the current real-photo CNN, `train_cnn.py` for the
-  v1 synthetic CNN, `train_model.py` for the RF baseline).
-- `model/` — trained bundles (small, committed on purpose): the CNN weights ship as `cnn.pt.b64` (base64 text of a float16 checkpoint, because the push channel cannot carry binary files) and are unpacked to `cnn.pt` automatically on first load; `model.pkl` is the RandomForest fallback bundle
-  (primary) + `meta.json`, and `model.pkl` (RandomForest fallback).
-- `data/samples/` — real photos (held-out images from the training
-  datasets, 2 per category) used as the dashboard's sample tags. The
-  full generated synthetic dataset under `data/dataset/` is gitignored
-  and reproducible from `scripts/generate_dataset.py`.
-- `TRAINING_REPORT.md` — real held-out metrics from the training run.
+- ✅ Working FastAPI service + dashboard, 20 tests passing
+- ✅ Measured 84.6% combined across four fixed test sets
+- 🔄 In progress: closing the gap on messy / mixed-waste field photos (62.2% on fresh web photos is the bottleneck) toward the 95% target
+- The roadmap is more hard-case training data and rebalancing — not a bigger claim. Scores will be updated here only when measured.
 
 ## License
 
-MIT © 2026 Shivam Yadav
+MIT — see [LICENSE](LICENSE).
